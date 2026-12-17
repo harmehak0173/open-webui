@@ -13,7 +13,7 @@ from open_webui.internal.db import Base, JSONField, get_async_db_context
 from open_webui.models.access_grants import AccessGrant, AccessGrantModel, AccessGrants
 from open_webui.models.groups import Groups
 from open_webui.models.model_history import ModelHistories, ModelHistory, model_snapshot
-from open_webui.models.users import User, UserModel, UserResponse, Users
+from open_webui.models.users import User, UserModel, UserResponse, Users, escape_like
 from open_webui.utils.chat_variables import is_nested_too_deep
 from open_webui.utils.validate import validate_image_url
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationInfo, field_validator, model_validator
@@ -564,14 +564,15 @@ class ModelsTable:
             if filter:
                 query_key = filter.get('query')
                 if query_key:
+                    escaped_query = escape_like(query_key)
                     stmt = stmt.filter(
                         or_(
-                            Model.name.ilike(f'%{query_key}%'),
-                            Model.id.ilike(f'%{query_key}%'),
-                            Model.base_model_id.ilike(f'%{query_key}%'),
-                            User.name.ilike(f'%{query_key}%'),
-                            User.email.ilike(f'%{query_key}%'),
-                            User.username.ilike(f'%{query_key}%'),
+                            Model.name.ilike(f'%{escaped_query}%', escape='\\'),
+                            Model.id.ilike(f'%{escaped_query}%', escape='\\'),
+                            Model.base_model_id.ilike(f'%{escaped_query}%', escape='\\'),
+                            User.name.ilike(f'%{escaped_query}%', escape='\\'),
+                            User.email.ilike(f'%{escaped_query}%', escape='\\'),
+                            User.username.ilike(f'%{escaped_query}%', escape='\\'),
                         )
                     )
 

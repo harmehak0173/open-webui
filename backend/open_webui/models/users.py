@@ -41,6 +41,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 # and let no one be forgotten among the many.
 
 
+def escape_like(value: str) -> str:
+    """Escape SQL LIKE wildcards so ``%``, ``_``, and ``\\`` match literally."""
+    return value.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')
+
+
 class InterfaceTitleSettings(BaseModel):
     model_config = ConfigDict(extra='forbid')
 
@@ -598,10 +603,11 @@ class UsersTable:
             if filter:
                 query_key = filter.get('query')
                 if query_key:
+                    escaped_query = escape_like(query_key)
                     stmt = stmt.filter(
                         or_(
-                            User.name.ilike(f'%{query_key}%'),
-                            User.email.ilike(f'%{query_key}%'),
+                            User.name.ilike(f'%{escaped_query}%', escape='\\'),
+                            User.email.ilike(f'%{escaped_query}%', escape='\\'),
                         )
                     )
 

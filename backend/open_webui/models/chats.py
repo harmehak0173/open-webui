@@ -21,6 +21,7 @@ from open_webui.models.automations import AutomationRun
 from open_webui.models.chat_messages import ChatMessage, ChatMessages
 from open_webui.models.folders import Folders
 from open_webui.models.tags import Tags, delete_resource_tags, get_tag_id, resource_tag_filter
+from open_webui.models.users import escape_like
 from open_webui.runs import has_active_runs
 from open_webui.utils.misc import get_output_text, sanitize_data_for_db, sanitize_text_for_db
 from open_webui.utils.session_records import has_pending_tool_approval
@@ -151,7 +152,7 @@ def chat_search_message_content_match_sql(dialect_name: str, key: str) -> str:
         SELECT 1
         FROM chat_message AS message
         WHERE message.chat_id = Chat.id
-        AND LOWER({content}) LIKE '%' || :{key} || '%'
+        AND LOWER({content}) LIKE '%' || :{key} || '%' ESCAPE '\\'
     )
     """
 
@@ -1621,7 +1622,8 @@ class ChatTable:
             if filter:
                 query_key = filter.get('query')
                 if query_key:
-                    stmt = stmt.filter(Chat.title.ilike(f'%{query_key}%'))
+                    escaped_query = escape_like(query_key)
+                    stmt = stmt.filter(Chat.title.ilike(f'%{escaped_query}%', escape='\\'))
 
                 order_by = filter.get('order_by')
                 direction = filter.get('direction')
@@ -1702,7 +1704,8 @@ class ChatTable:
             if filter:
                 query_key = filter.get('query')
                 if query_key:
-                    stmt = stmt.filter(Chat.title.ilike(f'%{query_key}%'))
+                    escaped_query = escape_like(query_key)
+                    stmt = stmt.filter(Chat.title.ilike(f'%{escaped_query}%', escape='\\'))
                 if filter.get('archived') is not None:
                     stmt = stmt.filter_by(archived=filter['archived'])
 
@@ -2381,14 +2384,15 @@ class ChatTable:
             search_params = {}
             exact_match_clause = None
             if phrase_query:
+                escaped_phrase = escape_like(phrase_query)
                 exact_match_clause = or_(
-                    Chat.title.ilike(bindparam('phrase_title_key')),
+                    Chat.title.ilike(bindparam('phrase_title_key'), escape='\\'),
                     text(chat_search_message_content_match_sql(dialect_name, 'phrase_content_key')),
                 )
                 search_params.update(
                     {
-                        'phrase_title_key': f'%{phrase_query}%',
-                        'phrase_content_key': phrase_query,
+                        'phrase_title_key': f'%{escaped_phrase}%',
+                        'phrase_content_key': escaped_phrase,
                     }
                 )
 
@@ -2396,14 +2400,15 @@ class ChatTable:
                 for term_idx, term in enumerate(search_terms):
                     title_key = f'term_title_key_{term_idx}'
                     content_key = f'term_content_key_{term_idx}'
+                    escaped_term = escape_like(term)
                     term_clauses.append(
                         or_(
-                            Chat.title.ilike(bindparam(title_key)),
+                            Chat.title.ilike(bindparam(title_key), escape='\\'),
                             text(chat_search_message_content_match_sql(dialect_name, content_key)),
                         )
                     )
-                    search_params[title_key] = f'%{term}%'
-                    search_params[content_key] = term
+                    search_params[title_key] = f'%{escaped_term}%'
+                    search_params[content_key] = escaped_term
 
                 if term_clauses:
                     stmt = stmt.filter(or_(exact_match_clause, and_(*term_clauses)))
@@ -2589,9 +2594,10 @@ class ChatTable:
         if phrase:
 
             def match(key: str, value: str):
+                escaped = escape_like(value)
                 return or_(
-                    Chat.title.ilike(f'%{value}%'),
-                    text(chat_search_message_content_match_sql(dialect_name, key)).bindparams(**{key: value}),
+                    Chat.title.ilike(f'%{escaped}%', escape='\\'),
+                    text(chat_search_message_content_match_sql(dialect_name, key)).bindparams(**{key: escaped}),
                 )
 
             terms = [term for term in chat_search_terms(phrase) if term != phrase]
